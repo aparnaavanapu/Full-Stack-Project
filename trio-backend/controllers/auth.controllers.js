@@ -17,69 +17,91 @@ export const signup = async (request, response) => {
         return response.status(400).json({ error: "Password is too short" });
     }
 
-    const checkUserQuery = "SELECT * FROM users WHERE email=?";
+    try {
+        // Check if user exists
+        const checkUserQuery = "SELECT * FROM users WHERE email = $1";
+        const userResult = await db.query(checkUserQuery, [email]);
 
-    db.query(checkUserQuery, [email], async (err, results) => {
-        if (err) {
-            console.error("Database error:", err);  
-            return response.status(500).json({ error: "Database error" });
-        }
-
-        if (results.length > 0) {
+        if (userResult.rows.length > 0) {
             return response.status(400).json({ error: "User already exists" });
         }
 
-        try {
-            const hashedPassword = await bcrypt.hash(password, 10);
-            const createNewUser = "INSERT INTO users(name, email, password) VALUES (?, ?, ?)";
+        // Hash password
+        const hashedPassword = await bcrypt.hash(password, 10);
 
-            db.query(createNewUser, [name, email, hashedPassword], (err, results) => {
-                if (err) {
-                    console.error("Database insert error:", err);  
-                    return response.status(500).json({ error: "Database error" });
-                }
-                return response.status(201).json({ message: "User created successfully" });
-            });
-        } catch (error) {
-            console.error("Bcrypt error:", error);  
-            return response.status(500).json({ error: "Server error" });
-        }
-    });
+        // Insert user
+        const createUserQuery = `
+            INSERT INTO users (name, email, password)
+            VALUES ($1, $2, $3)
+        `;
+
+        await db.query(createUserQuery, [name, email, hashedPassword]);
+
+        return response.status(201).json({
+            message: "User created successfully"
+        });
+
+    } catch (err) {
+        console.error(err);
+        return response.status(500).json({
+            error: "Database error"
+        });
+    }
 };
 
+export const login = async (request, response) => {
+    const { email, password } = request.body;
 
-export const login=async (request,response)=>{
-    const {email,password}=request.body;
-
-    if(!email || !password){
-        return response.status(400).json({error:"Please fill all the fields"})
+    if (!email || !password) {
+        return response.status(400).json({
+            error: "Please fill all the fields"
+        });
     }
 
-    const getUserQuery='SELECT * FROM users WHERE email=?';
-    db.query(getUserQuery,[email],async (err,results)=>{
-        if(err){
-            return response.status(500).json({error:"Database error"});
+    try {
+        const getUserQuery = "SELECT * FROM users WHERE email = $1";
+
+        const result = await db.query(getUserQuery, [email]);
+
+        if (result.rows.length === 0) {
+            return response.status(400).json({
+                error: "Invalid User"
+            });
         }
-        if(results.length===0){
-            return response.status(400).json({error:"Invalid User"})
+
+        const dbUser = result.rows[0];
+
+        const isPasswordMatched = await bcrypt.compare(
+            password,
+            dbUser.password
+        );
+
+        if (!isPasswordMatched) {
+            return response.status(401).json({
+                error: "Invalid password"
+            });
         }
 
-        const dbUser=results[0];
-        const isPasswordMatched= await bcrypt.compare(password,dbUser.password);
+        const payload = {
+            email: dbUser.email,
+            user_id: dbUser.id
+        };
 
-        if(isPasswordMatched===true){
+        const jwtToken = jwt.sign(
+            payload,
+            process.env.JWT_SECRET,
+            { expiresIn: "1h" }
+        );
 
-            const payload={email:dbUser.email,user_id:dbUser.id};
-            const jwtToken =jwt.sign(payload,process.env.JWT_SECRET, { expiresIn: "1h" });
+        return response.status(200).json({
+            message: "Login successful",
+            jwtToken
+        });
 
-
-            return response.status(200).json({ message: "Login successful", jwtToken });
-        }
-        else {
-         // ❌ Wrong password → explicitly return error
-         return response.status(401).json({ error: "Invalid password" });
-        }
-    })
-
-
-}
+    } catch (err) {
+        console.error(err);
+        return response.status(500).json({
+            error: "Database error"
+        });
+    }
+};

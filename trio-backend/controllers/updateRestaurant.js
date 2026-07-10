@@ -1,77 +1,105 @@
 import db from "../db/connectDb.js";
 
 export const updateRestaurant = async (request, response) => {
-    console.log("Received request body:", request.body);
+    try {
+        const { cuisines, delivery_timings, open_days } = request.body;
+        const profile_photo = request.file ? request.file.path : null;
+        const user_id = request.user.user_id;
 
-    const { cuisines, delivery_timings, open_days } = request.body;
-    const profile_photo = request.file ? request.file.path : null;    // 'path' gives you the Cloudinary-hosted URL
-    const user_id = request.user.user_id;
+        // Get restaurant id
+        const restaurantResult = await db.query(
+            `SELECT id
+             FROM restaurants
+             WHERE user_id = $1`,
+            [user_id]
+        );
 
-    const getRestaurantIdQuery = "SELECT id FROM restaurants WHERE user_id = ?";
-    db.query(getRestaurantIdQuery, [user_id], (err, results) => {
-        if (err) {
-            console.error("Error fetching restaurant_id:", err);
-            return response.status(500).json({ error: "Database error" });
+        if (restaurantResult.rows.length === 0) {
+            return response.status(404).json({
+                error: "Restaurant not found for user"
+            });
         }
 
-        if (results.length === 0) {
-            return response.status(404).json({ error: "Restaurant not found for user" });
+        const restaurant_id = restaurantResult.rows[0].id;
+
+        // Check if profile exists
+        const profileResult = await db.query(
+            `SELECT id
+             FROM restaurant_profiles
+             WHERE restaurant_id = $1`,
+            [restaurant_id]
+        );
+
+        // Create profile if it doesn't exist
+        if (profileResult.rows.length === 0) {
+            await db.query(
+                `INSERT INTO restaurant_profiles (restaurant_id)
+                 VALUES ($1)`,
+                [restaurant_id]
+            );
         }
 
-        const restaurant_id = results[0].id;
+        const cuisinesStr = JSON.stringify(JSON.parse(cuisines));
+        const timingsStr = JSON.stringify(JSON.parse(delivery_timings));
+        const openDaysStr = JSON.stringify(JSON.parse(open_days));
 
-        // Step 2: Check if restaurant_profiles exists
-        const checkDetailsQuery = "SELECT * FROM restaurant_profiles WHERE restaurant_id = ?";
-        db.query(checkDetailsQuery, [restaurant_id], (err, checkResults) => {
-            if (err) {
-                return response.status(500).json({ error: "Database error" });
-            }
+        await db.query(
+            `UPDATE restaurant_profiles
+             SET
+                profile_photo = $1,
+                cuisines = $2,
+                delivery_timings = $3,
+                open_days = $4
+             WHERE restaurant_id = $5`,
+            [
+                profile_photo,
+                cuisinesStr,
+                timingsStr,
+                openDaysStr,
+                restaurant_id
+            ]
+        );
 
-            // Step 3: If not, insert a row
-            if (checkResults.length === 0) {
-                const insertQuery = "INSERT INTO restaurant_profiles (restaurant_id) VALUES (?)";
-                db.query(insertQuery, [restaurant_id], (err, insertResult) => {
-                    if (err) {
-                        return response.status(500).json({ error: "Insert error" });
-                    }
-                    updateProfile(); // continue after insert
-                });
-            } else {
-                updateProfile(); // continue directly
-            }
-
-            // Step 4: Perform update
-            function updateProfile() {
-                const cuisinesStr = JSON.stringify(JSON.parse(cuisines));
-                const timingsStr = JSON.stringify(JSON.parse(delivery_timings));
-                const openDaysStr = JSON.stringify(JSON.parse(open_days));
-
-                const updateQuery = `
-                    UPDATE restaurant_profiles 
-                    SET profile_photo=?, cuisines=?, delivery_timings=?, open_days=?
-                    WHERE restaurant_id=?`;
-
-                db.query(updateQuery, [profile_photo, cuisinesStr, timingsStr, openDaysStr, restaurant_id], (err, updateResults) => {
-                    if (err) {
-                        console.error("Database update error:", err);
-                        return response.status(500).json({ error: "Database error" });
-                    }
-
-                    return response.status(200).json({ message: "Profile updated successfully" });
-                });
-            }
+        return response.status(200).json({
+            message: "Profile updated successfully"
         });
-    });
+
+    } catch (err) {
+        console.error(err);
+
+        return response.status(500).json({
+            error: "Database error"
+        });
+    }
 };
 
 
 // Controller to fetch restaurant details by Id
-export const getRestaurantById = (req, res) => {
+export const getRestaurantById = async (req, res) => {
     const { id } = req.params;
-    const query = "SELECT * FROM restaurants WHERE id = ?";
-    db.query(query, [id], (err, results) => {
-        if (err) return res.status(500).json({ error: "Database error" });
-        if (results.length === 0) return res.status(404).json({ error: "Restaurant not found" });
-        return res.status(200).json(results[0]);
-    });
+
+    const query = `
+        SELECT *
+        FROM restaurants
+        WHERE id = $1
+    `;
+
+    try {
+        const result = await db.query(query, [id]);
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                error: "Restaurant not found"
+            });
+        }
+
+        return res.status(200).json(result.rows[0]);
+
+    } catch (err) {
+        console.error(err);
+
+        return res.status(500).json({
+            error: "Database error"
+        });
+    }
 };

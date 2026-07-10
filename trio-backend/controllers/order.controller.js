@@ -1,67 +1,139 @@
 import db from "../db/connectDb.js";
 
-export const placeOrder = (req, res) => {
+export const placeOrder = async (req, res) => {
+    const client = await db.connect();
+
     try {
         const userId = req.user.user_id;
-        const { cart_id, restaurant_id, address, phone, total_amount, payment_method } = req.body;
+
+        const {
+            cart_id,
+            restaurant_id,
+            address,
+            phone,
+            total_amount,
+            payment_method
+        } = req.body;
 
         if (!cart_id || !restaurant_id || !address || !phone || !total_amount) {
-            return res.status(400).json({ error: "Missing required fields" });
+            return res.status(400).json({
+                error: "Missing required fields"
+            });
         }
 
+        await client.query("BEGIN");
+
         // Step 1: Get cart items
-        const getCartItems = `SELECT * FROM cart_items WHERE cart_id = ?`;
-        db.query(getCartItems, [cart_id], (err, cartItems) => {
-            if (err) return res.status(500).json({ error: "Database error fetching cart items" });
+        const cartResult = await client.query(
+            `SELECT *
+             FROM cart_items
+             WHERE cart_id = $1`,
+            [cart_id]
+        );
 
-            if (!cartItems || cartItems.length === 0) {
-                return res.status(400).json({ error: "Cart is empty" });
-            }
+        if (cartResult.rows.length === 0) {
+            await client.query("ROLLBACK");
 
-            // Step 2: Insert into orders
-            const orderSql = `
-                INSERT INTO orders (user_id, restaurant_id, total_amount, status, delivery_address, created_at)
-                VALUES (?, ?, ?, 'PENDING', ?, NOW())
-            `;
-            db.query(orderSql, [userId, restaurant_id, total_amount, address], (err, result) => {
-                if (err) return res.status(500).json({ error: "Database error placing order" });
+            return res.status(400).json({
+                error: "Cart is empty"
+            });
+        }
 
-                const orderId = result.insertId;
+        // Step 2: Create order
+        const orderResult = await client.query(
+            `INSERT INTO orders
+            (
+                user_id,
+                restaurant_id,
+                total_amount,
+                status,
+                delivery_address
+            )
+            VALUES
+            ($1,$2,$3,'PENDING',$4)
+            RETURNING order_id`,
+            [
+                userId,
+                restaurant_id,
+                total_amount,
+                address
+            ]
+        );
 
-                // Step 3: Insert items into order_items
-                const itemSql = `
-                    INSERT INTO order_items (order_id, item_id, option_type, quantity, notes, price, total_price)
-                    VALUES ?
-                `;
+        const orderId = orderResult.rows[0].order_id;
 
-                // Prepare bulk values
-                const values = cartItems.map(item => [
+        // Step 3: Insert order items
+        for (const item of cartResult.rows) {
+
+            await client.query(
+                `INSERT INTO order_items
+                (
+                    order_id,
+                    item_id,
+                    option_type,
+                    quantity,
+                    notes,
+                    price,
+                    total_price
+                )
+                VALUES
+                ($1,$2,$3,$4,$5,$6,$7)`,
+                [
                     orderId,
                     item.item_id,
                     item.option_type,
                     item.quantity,
                     item.notes,
-                    item.total_price / item.quantity, // unit price
+                    item.total_price / item.quantity,
                     item.total_price
-                ]);
+                ]
+            );
 
-                db.query(itemSql, [values], (err) => {
-                    if (err) return res.status(500).json({ error: "Database error inserting order items" });
+        }
 
-                    // Step 4: Clear the cart
-                    db.query(`DELETE FROM cart_items WHERE cart_id = ?`, [cart_id], (err) => {
-                        if (err) return res.status(500).json({ error: "Database error clearing cart" });
+        // Step 4: Delete cart items
+        await client.query(
+            `DELETE FROM cart_items
+             WHERE cart_id = $1`,
+            [cart_id]
+        );
 
-                        return res.status(201).json({
-                            message: "Order placed successfully",
-                            orderId
-                        });
-                    });
-                });
-            });
+        // Step 5: Optional transaction record
+        await client.query(
+            `INSERT INTO transactions
+            (
+                order_id,
+                payment_method,
+                payment_status,
+                amount
+            )
+            VALUES
+            ($1,$2,'PENDING',$3)`,
+            [
+                orderId,
+                payment_method || "COD",
+                total_amount
+            ]
+        );
+
+        await client.query("COMMIT");
+
+        return res.status(201).json({
+            message: "Order placed successfully",
+            orderId
         });
-    } catch (error) {
-        console.error("Error placing order:", error);
-        res.status(500).json({ error: "Something went wrong while placing the order" });
+
+    } catch (err) {
+
+        await client.query("ROLLBACK");
+
+        console.error(err);
+
+        return res.status(500).json({
+            error: "Something went wrong while placing the order"
+        });
+
+    } finally {
+        client.release();
     }
 };

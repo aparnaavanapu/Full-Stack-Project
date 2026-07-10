@@ -1,124 +1,248 @@
 import db from "../db/connectDb.js";
 
-export const addToCart =(request,response)=>{
-    const user_id=request.user.user_id;
-    const {item_id,option_type,quantity,notes,total_price}=request.body;
+export const addToCart = async (request, response) => {
+    const user_id = request.user.user_id;
+    const { item_id, option_type, quantity, notes, total_price } = request.body;
 
-    if(!item_id || !quantity || !total_price){
-        return response.status(400).json({error:"Please provide all required fields"})
+    if (!item_id || !quantity || !total_price) {
+        return response.status(400).json({
+            error: "Please provide all required fields"
+        });
     }
 
-    // First, find restaurant_id for this item
-    const getRestaurantQuery = ` SELECT restaurant_id FROM restaurant_menu_items WHERE id=?`;
-    db.query(getRestaurantQuery,[item_id],(err,results)=>{
-        if (err) return response.status(500).json({error:"Database error"});
-        if (results.length===0) return response.status(404).json({error:"Item not found"});
+    try {
+        // Get restaurant id
+        const restaurantResult = await db.query(
+            `SELECT restaurant_id
+             FROM restaurant_menu_items
+             WHERE id = $1`,
+            [item_id]
+        );
 
-        const restaurantId=results[0].restaurant_id;
-
-        // Check if cart exists
-        const findCartQuery =` SELECT * FROM cart WHERE user_id=? AND restaurant_id=?`;
-
-        db.query(findCartQuery,[user_id,restaurantId],(err,results)=>{
-            if (err) return response.status(500).json({error:"Database error"});
-
-            if(results.length===0){
-                // create new cart
-                const createCartQuery =`INSERT INTO cart (user_id,restaurant_id)
-                VALUES (?,?)`;
-
-                db.query(createCartQuery,[user_id,restaurantId],(err,results)=>{
-                    if (err) return response.status(500).json({error:"error creating cart"});
-                    
-                    //fetch new cart_id
-                    const getCartIdQuery=`SELECT cart_id FROM cart WHERE user_id=? AND restaurant_id=? ORDER BY created_at DESC LIMIT 1`;
-                    db.query(getCartIdQuery,[user_id,restaurantId],(err,rows)=>{
-                        if (err) return response.status(500).json({error:"error fetching new cart"});
-                        insertCartItem(rows[0].cart_id);
-                    })
-                });
-            }else{
-                // use existing cart
-                insertCartItem(results[0].cart_id);
-            }
-        });
-
-        // insert item into cart_items
-
-        function insertCartItem(cartId){
-            const insertItemQuery=`INSERT INTO cart_items (cart_id,item_id,option_type,quantity,notes,total_price)
-            VALUES (?,?,?,?,?,?) 
-            `;
-            db.query(insertItemQuery,[cartId,item_id,option_type||null,quantity||1,notes||null,total_price],(err,results)=>{
-                if (err) return response.status(500).json({error:"error adding item"});
-                response.status(200).json({message:"Item added to cart"});
+        if (restaurantResult.rows.length === 0) {
+            return response.status(404).json({
+                error: "Item not found"
             });
         }
 
+        const restaurantId = restaurantResult.rows[0].restaurant_id;
 
+        // Check if cart already exists
+        const cartResult = await db.query(
+            `SELECT cart_id
+             FROM cart
+             WHERE user_id = $1
+             AND restaurant_id = $2`,
+            [user_id, restaurantId]
+        );
 
+        let cartId;
 
+        if (cartResult.rows.length === 0) {
 
-    });
+            // Create cart and get cart_id directly
+            const newCart = await db.query(
+                `INSERT INTO cart (user_id, restaurant_id)
+                 VALUES ($1, $2)
+                 RETURNING cart_id`,
+                [user_id, restaurantId]
+            );
+
+            cartId = newCart.rows[0].cart_id;
+
+        } else {
+
+            cartId = cartResult.rows[0].cart_id;
+
+        }
+
+        // Insert cart item
+        await db.query(
+            `INSERT INTO cart_items
+            (cart_id, item_id, option_type, quantity, notes, total_price)
+            VALUES ($1, $2, $3, $4, $5, $6)`,
+            [
+                cartId,
+                item_id,
+                option_type || null,
+                quantity || 1,
+                notes || null,
+                total_price
+            ]
+        );
+
+        return response.status(200).json({
+            message: "Item added to cart"
+        });
+
+    } catch (err) {
+        console.error(err);
+        return response.status(500).json({
+            error: "Database error"
+        });
+    }
 };
 
-export const getCartItems =(request,response) =>{
-    const user_id =request.user.user_id;
-    const query=`
-    SELECT ci.cart_item_id,ci.cart_id,ci.item_id,ci.quantity,ci.total_price ,rmi.name,rmi.price AS base_price,rmi.image_url,c.restaurant_id 
-    FROM cart_items ci JOIN cart c ON ci.cart_id=c.cart_id
-    JOIN restaurant_menu_items rmi ON ci.item_id =rmi.id WHERE c.user_id = ?`;
+export const getCartItems = async (request, response) => {
+    const user_id = request.user.user_id;
 
-    db.query(query,[user_id],(err,results)=>{
-        if (err) return response.status(500).json({error:"Database error "});
-        if (results.length === 0) return response.status(200).json({message: "Cart is empty",cartItems:[]});
+    const query = `
+        SELECT
+            ci.cart_item_id,
+            ci.cart_id,
+            ci.item_id,
+            ci.quantity,
+            ci.total_price,
+            rmi.name,
+            rmi.price AS base_price,
+            rmi.image_url,
+            c.restaurant_id
+        FROM cart_items ci
+        JOIN cart c
+            ON ci.cart_id = c.cart_id
+        JOIN restaurant_menu_items rmi
+            ON ci.item_id = rmi.id
+        WHERE c.user_id = $1
+    `;
 
-        // Calculate total bill
-        const totalAmount = results.reduce(
-            (sum, item) => sum + parseFloat(item.total_price),
-            0);
-        response.status(200).json({message: "Cart fetched successfully", cartItems: results, totalAmount});
-    })
-}
+    try {
+        const result = await db.query(query, [user_id]);
 
-export const increaseQuantity= (req,res)=>{
-    const user_id =req.user.user_id;
-    const {cartItemId} =req.params;
+        if (result.rows.length === 0) {
+            return response.status(200).json({
+                message: "Cart is empty",
+                cartItems: []
+            });
+        }
 
-    const query = `UPDATE cart_items ci JOIN cart c ON ci.cart_id = c.cart_id
-    JOIN restaurant_menu_items rmi ON ci.item_id = rmi.id 
-    SET ci.quantity = ci.quantity +1 , ci.total_price = (ci.quantity +1) *rmi.price
-    WHERE ci.cart_item_id = ? `;
-    db.query(query,[cartItemId,user_id],(err)=>{
-        if (err) return res.status(500).json({error:"error increasing quantity"});
-        return res.status(200).json({message:"Quantity increased successfully"})
+        const totalAmount = result.rows.reduce(
+            (sum, item) => sum + Number(item.total_price),
+            0
+        );
 
-    });
-    
-}
+        return response.status(200).json({
+            message: "Cart fetched successfully",
+            cartItems: result.rows,
+            totalAmount
+        });
 
-export const decreaseQuantity = (req,res) =>{
-     const user_id =req.user.user_id;
-     const {cartItemId} = req.params;
+    } catch (err) {
+        console.error(err);
+        return response.status(500).json({
+            error: "Database error"
+        });
+    }
+};
 
-     const query = `UPDATE cart_items ci JOIN cart c ON ci.cart_id = c.cart_id
-     JOIN restaurant_menu_items rmi ON ci.item_id = rmi.id
-     SET ci.quantity= ci.quantity-1,ci.total_price = (ci.quantity -1 ) * rmi.price
-     WHERE ci.cart_item_id = ? AND c.user_id = ? AND ci.quantity >1 `;
-
-     db.query(query,[cartItemId,user_id],(err)=>{
-        if (err) return res.status(500).json({error:"error decreasing quantity"});
-        res.json({message:"Quantity decreased successfully"});
-     })
- }
-
- export const deleteCartItem = (req,res) =>{
+export const increaseQuantity = async (req, res) => {
     const user_id = req.user.user_id;
-    const {cartItemId} = req.params;
+    const { cartItemId } = req.params;
 
-    const query = `DELETE ci FROM cart_items ci JOIN cart c ON ci.cart_id = c.cart_id WHERE ci.cart_item_id = ? AND user_id = ?`;
-    db.query(query,[cartItemId,user_id] , (err)=>{
-        if (err) return res.status(500).json({error:"Error deleting cart item"});
-        return res.status(200).json({message:"Cart item deleted successfully"});
-    })
- }
+    const query = `
+        UPDATE cart_items ci
+        SET
+            quantity = ci.quantity + 1,
+            total_price = (ci.quantity + 1) * rmi.price
+        FROM cart c
+        JOIN restaurant_menu_items rmi
+            ON ci.item_id = rmi.id
+        WHERE
+            ci.cart_id = c.cart_id
+            AND c.user_id = $1
+            AND ci.cart_item_id = $2
+    `;
+
+    try {
+        const result = await db.query(query, [user_id, cartItemId]);
+
+        if (result.rowCount === 0) {
+            return res.status(404).json({
+                error: "Cart item not found"
+            });
+        }
+
+        return res.status(200).json({
+            message: "Quantity increased successfully"
+        });
+
+    } catch (err) {
+        console.error(err);
+        return res.status(500).json({
+            error: "Error increasing quantity"
+        });
+    }
+};
+
+export const decreaseQuantity = async (req, res) => {
+    const user_id = req.user.user_id;
+    const { cartItemId } = req.params;
+
+    const query = `
+        UPDATE cart_items ci
+        SET
+            quantity = ci.quantity - 1,
+            total_price = (ci.quantity - 1) * rmi.price
+        FROM cart c,
+             restaurant_menu_items rmi
+        WHERE
+            ci.cart_id = c.cart_id
+            AND ci.item_id = rmi.id
+            AND ci.cart_item_id = $1
+            AND c.user_id = $2
+            AND ci.quantity > 1
+    `;
+
+    try {
+        const result = await db.query(query, [cartItemId, user_id]);
+
+        if (result.rowCount === 0) {
+            return res.status(404).json({
+                error: "Cart item not found or quantity already at minimum"
+            });
+        }
+
+        return res.status(200).json({
+            message: "Quantity decreased successfully"
+        });
+
+    } catch (err) {
+        console.error(err);
+        return res.status(500).json({
+            error: "Error decreasing quantity"
+        });
+    }
+};
+
+ export const deleteCartItem = async (req, res) => {
+    const user_id = req.user.user_id;
+    const { cartItemId } = req.params;
+
+    const query = `
+        DELETE FROM cart_items ci
+        USING cart c
+        WHERE
+            ci.cart_id = c.cart_id
+            AND ci.cart_item_id = $1
+            AND c.user_id = $2
+    `;
+
+    try {
+        const result = await db.query(query, [cartItemId, user_id]);
+
+        if (result.rowCount === 0) {
+            return res.status(404).json({
+                error: "Cart item not found"
+            });
+        }
+
+        return res.status(200).json({
+            message: "Cart item deleted successfully"
+        });
+
+    } catch (err) {
+        console.error(err);
+        return res.status(500).json({
+            error: "Error deleting cart item"
+        });
+    }
+};
