@@ -25,7 +25,7 @@ const Home=()=>{
         const token=Cookies.get('jwt_token');
 
         try{
-            const response = await fetch("http://localhost:5005/restaurant/allrestaurants",{
+            const response = await fetch("https://full-stack-project-mu-three.vercel.app/restaurant/allrestaurants",{
                 method:"GET",
                 headers: {
                     Authorization: `Bearer ${token}`,

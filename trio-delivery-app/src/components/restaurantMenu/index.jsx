@@ -42,7 +42,7 @@ const RestaurantMenu=()=>{
         setIsError(false); 
         const jwt_token = Cookies.get("jwt_token");
 
-        const response = await fetch(`http://localhost:5005/menu/${restaurantId}`,
+        const response = await fetch(`https://full-stack-project-mu-three.vercel.app/menu/${restaurantId}`,
           {
             method: "GET",
             headers: {
@@ -100,7 +100,7 @@ const RestaurantMenu=()=>{
 
       try{
         const jwt_token=Cookies.get("jwt_token");
-        const response = await fetch("http://localhost:5005/cart/add",{
+        const response = await fetch("https://full-stack-project-mu-three.vercel.app/cart/add",{
           method:"POST",
           headers:{
             Authorization: `Bearer ${jwt_token}`,

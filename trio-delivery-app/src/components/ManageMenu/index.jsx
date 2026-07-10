@@ -44,7 +44,7 @@ const ManageMenu=()=>{
         setIsLoading(true);
         const token = Cookies.get("jwt_token");
         try{
-            const response= await fetch("http://localhost:5005/menu/get-items",{
+            const response= await fetch("https://full-stack-project-mu-three.vercel.app/menu/get-items",{
                 method:"GET",
                 headers: {
                     Authorization: `Bearer ${token}`,
@@ -105,7 +105,7 @@ const ManageMenu=()=>{
     const onDeleteItem= async (eachItem)=>{
         const userToken = Cookies.get("jwt_token")
         try{
-            const res = await fetch(`http://localhost:5005/menu/delete-item/${eachItem.id}`,{
+            const res = await fetch(`https://full-stack-project-mu-three.vercel.app/menu/delete-item/${eachItem.id}`,{
                 method:'DELETE',
                 headers:{
                     Authorization:`Bearer ${userToken}`
@@ -130,7 +130,7 @@ const ManageMenu=()=>{
     const toggleAvailability= async (itemId,currentStatus)=>{
         const newStatus = currentStatus === 'yes'?'no':'yes';
         const userToken =Cookies.get("jwt_token");
-        const res=await fetch(`http://localhost:5005/menu/update-availability/${itemId}`,{
+        const res=await fetch(`https://full-stack-project-mu-three.vercel.app/menu/update-availability/${itemId}`,{
             method:'PUT',
             headers:{
                 'content-type':'application/json',
@@ -172,7 +172,7 @@ const ManageMenu=()=>{
         const userToken = Cookies.get("jwt_token");
 
         try {
-            const res =await fetch(`http://localhost:5005/menu/update-item/${selectedItem.id}`,{
+            const res =await fetch(`https://full-stack-project-mu-three.vercel.app/menu/update-item/${selectedItem.id}`,{
                 method:'PUT',
                 headers:{
                     Authorization: `Bearer ${userToken}`,
@@ -219,7 +219,7 @@ const ManageMenu=()=>{
         const userToken = Cookies.get("jwt_token");
 
         try {
-            const res =await fetch('http://localhost:5005/menu/add-item',{
+            const res =await fetch('https://full-stack-project-mu-three.vercel.app/menu/add-item',{
                 headers: {
                     Authorization: `Bearer ${userToken}`, // ✅ don't set 'Content-Type' manually for FormData
                   },

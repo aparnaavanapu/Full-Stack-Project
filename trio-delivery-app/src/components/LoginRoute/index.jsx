@@ -41,7 +41,7 @@ const LoginRoute=()=>{
 
     const onSubmitLoginForm=async (event)=>{
         event.preventDefault();
-        const url="http://localhost:5005/api/auth/login";
+        const url="https://full-stack-project-mu-three.vercel.app/api/auth/login";
         const details={ email: userEmail, password: userPassword };
         const options={
             method:'POST',

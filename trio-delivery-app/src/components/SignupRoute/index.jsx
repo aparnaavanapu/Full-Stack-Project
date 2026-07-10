@@ -25,7 +25,7 @@ const SignupRoute = () => {
 
   const onSubmitForm = async (event) => {
     event.preventDefault();
-    const url = "http://localhost:5005/api/auth/signup";
+    const url = "https://full-stack-project-mu-three.vercel.app/api/auth/signup";
 
     const userDetails = {
       name:username,  

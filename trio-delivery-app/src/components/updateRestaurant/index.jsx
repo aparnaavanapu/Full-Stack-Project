@@ -26,7 +26,7 @@ const UpdateRestaurantProfile=()=>{
         const checkDetails = async () => {
             const token = Cookies.get("jwt_token");
             try {
-                const response = await fetch("http://localhost:5005/restaurant/details", {
+                const response = await fetch("https://full-stack-project-mu-three.vercel.app/restaurant/details", {
                     method: 'GET',
                     headers: {
                         "Content-Type": "application/json",
@@ -122,7 +122,7 @@ const UpdateRestaurantProfile=()=>{
         //console.log("Timings:", timings);
         //console.log("Open Days:", openDays);
       
-    const url = `http://localhost:5005/restaurant/update/${id}`;
+    const url = `https://full-stack-project-mu-three.vercel.app/restaurant/update/${id}`;
         const userToken = Cookies.get("jwt_token");
       
         try {

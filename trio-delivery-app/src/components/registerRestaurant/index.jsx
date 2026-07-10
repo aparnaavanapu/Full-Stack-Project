@@ -23,7 +23,7 @@ const RegisterRestaurant=()=>{
             const token = Cookies.get("jwt_token"); // or get from Cookies
             console.log("Frontend Token:", token); // ✅ Debugging log
             try {
-              const response = await fetch("http://localhost:5005/restaurant/details", {
+              const response = await fetch("https://full-stack-project-mu-three.vercel.app/restaurant/details", {
                 method: "GET",
                 headers: {
                   "Content-Type": "application/json",
@@ -54,7 +54,7 @@ const RegisterRestaurant=()=>{
 
 
         event.preventDefault();
-        const url="http://localhost:5005/restaurant";
+        const url="https://full-stack-project-mu-three.vercel.app/restaurant";
         const userToken=Cookies.get('jwt_token')
         console.log("User Token:", userToken);
 

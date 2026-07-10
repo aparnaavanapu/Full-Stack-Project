@@ -44,7 +44,7 @@ const Cart =()=>{
         const token =Cookies.get("jwt_token");
         try {
             //fetch cart items
-            const cartRes = await fetch("http://localhost:5005/cart",{
+            const cartRes = await fetch("https://full-stack-project-mu-three.vercel.app/cart",{
                 headers:{
                     Authorization:`Bearer ${token}`
                 },
@@ -62,7 +62,7 @@ const Cart =()=>{
             }
 
             //fetch user address
-            const userAddress =await fetch("http://localhost:5005/user/address",{
+            const userAddress =await fetch("https://full-stack-project-mu-three.vercel.app/user/address",{
                 headers:{
                     Authorization:`Bearer ${token}`
                 },
@@ -93,7 +93,7 @@ const Cart =()=>{
     //Increase Quantity
     const increaseQuantity = async (id) =>{
         const token=Cookies.get("jwt_token");
-        await fetch(`http://localhost:5005/cart/increase/${id}`,{
+        await fetch(`https://full-stack-project-mu-three.vercel.app/cart/increase/${id}`,{
             method:'PUT',
             headers:{
                 Authorization:`Bearer ${token}`
@@ -105,7 +105,7 @@ const Cart =()=>{
     // decrease quantity
     const decreaseQuantity= async (id) =>{
         const token = Cookies.get("jwt_token");
-        await fetch(`http://localhost:5005/cart/decrease/${id}`,{
+        await fetch(`https://full-stack-project-mu-three.vercel.app/cart/decrease/${id}`,{
             method:'PUT',
             headers:{
                 Authorization:`Bearer ${token}`,
@@ -118,7 +118,7 @@ const Cart =()=>{
     //Delete item
     const deleteItem = async (id) =>{
         const token = Cookies.get("jwt_token");
-        await fetch(`http://localhost:5005/cart/remove/${id}`,{
+        await fetch(`https://full-stack-project-mu-three.vercel.app/cart/remove/${id}`,{
             method:'DELETE',
             headers:{
                 Authorization:`Bearer ${token}`,
@@ -131,7 +131,7 @@ const Cart =()=>{
     const saveAddress = async () =>{
         const token = Cookies.get("jwt_token");
         const method = address ? "PUT" : "POST";
-        const response = await fetch("http://localhost:5005/user/address",
+        const response = await fetch("https://full-stack-project-mu-three.vercel.app/user/address",
             {
                 method,
                 headers:{
@@ -162,7 +162,7 @@ const Cart =()=>{
         if (!address || !phone){
             alert("Please add your address and phone number before placing the order.");
         }
-        const response = await fetch("http://localhost:5005/order/placeorder",{
+        const response = await fetch("https://full-stack-project-mu-three.vercel.app/order/placeorder",{
             method:'POST',
             headers:{
                 Authorization:`Bearer ${token}`,
